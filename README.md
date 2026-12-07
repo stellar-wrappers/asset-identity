@@ -93,6 +93,8 @@ const meta = await fetchContractMetadata("C...", {
 | `StellarAssetId`, `SorobanTokenId`, `AssetIdentity` | type | Identity types. |
 | `AssetMetadata`, `ContractTokenMetadata` | type | Metadata types. |
 | `HorizonClientOptions`, `SorobanClientOptions`, `RetryOptions` | type | Client options. |
+| `stellarExpertUrl`, `stellarXUrl`, `lobstrUrl` | function | Explorer deep links (classic + contract). |
+| `resolveAssetsBatch`, `resolveContractsBatch` | function | Batch resolution with bounded concurrency. |
 
 ## Design notes
 

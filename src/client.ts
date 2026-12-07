@@ -59,45 +59,41 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+// Generic retry/backoff/timeout wrapper shared by Horizon (GET) and Soroban (POST).
 async function fetchWithRetry(
   url: string,
   init: RequestInit,
   f: typeof fetch,
   retry: Required<RetryOptions>,
+  makeError: (msg: string, status?: number) => Error,
 ): Promise<Response> {
-  let lastErr: unknown;
+  let lastErr: Error = makeError("request failed");
   for (let attempt = 0; attempt <= retry.maxRetries; attempt++) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), retry.timeoutMs);
     try {
       const res = await f(url, { ...init, signal: controller.signal });
-      if (res.ok) {
-        clearTimeout(timer);
-        return res;
-      }
+      clearTimeout(timer);
+      if (res.ok) return res;
       if (attempt < retry.maxRetries && retry.retryOnStatus(res.status)) {
-        clearTimeout(timer);
-        const delay = retry.baseDelayMs * Math.pow(2, attempt);
-        await sleep(delay);
+        await sleep(retry.baseDelayMs * Math.pow(2, attempt));
+        lastErr = makeError(`HTTP ${res.status}`, res.status);
         continue;
       }
-      clearTimeout(timer);
-      throw new HorizonError(`HTTP ${res.status}`, res.status);
+      throw makeError(`HTTP ${res.status}`, res.status);
     } catch (err) {
       clearTimeout(timer);
-      if (err instanceof HorizonError) {
-        // Non-retryable HTTP status: fail immediately, no backoff.
-        if (err.status !== undefined && !retry.retryOnStatus(err.status)) throw err;
-        if (attempt >= retry.maxRetries) throw err;
-        lastErr = err;
-        if (attempt < retry.maxRetries) {
-          await sleep(retry.baseDelayMs * Math.pow(2, attempt));
-          continue;
-        }
-        throw err;
+      const status = (err as { status?: number } | null)?.status;
+      if (status !== undefined) {
+        // Typed HTTP error thrown from the response handling above.
+        if (!retry.retryOnStatus(status) || attempt >= retry.maxRetries) throw err as Error;
+        lastErr = err as Error;
+        await sleep(retry.baseDelayMs * Math.pow(2, attempt));
+        continue;
       }
+      // Network / timeout error.
       const msg = err instanceof Error ? err.message : "unknown error";
-      lastErr = new HorizonError(redact(msg));
+      lastErr = makeError(redact(msg));
       if (attempt < retry.maxRetries) {
         await sleep(retry.baseDelayMs * Math.pow(2, attempt));
         continue;
@@ -105,7 +101,7 @@ async function fetchWithRetry(
       throw lastErr;
     }
   }
-  throw (lastErr instanceof Error ? lastErr : new HorizonError("request failed"));
+  throw lastErr;
 }
 
 export async function fetchAccount(
@@ -116,8 +112,7 @@ export async function fetchAccount(
   const f = opts.fetchImpl ?? fetch;
   const retry = resolveRetry(opts.retry);
   const url = `${base}/accounts/${accountId}`;
-  const res = await fetchWithRetry(url, { method: "GET" }, f, retry);
-  // fetchWithRetry already throws on non-ok; res is ok here.
+  const res = await fetchWithRetry(url, { method: "GET" }, f, retry, (m, s) => new HorizonError(m, s));
   return (await res.json()) as HorizonAccount;
 }
 
@@ -134,10 +129,6 @@ export async function fetchAssetIdentity(
 
 // ---------- Soroban (SEP-41 / SEP-57) ----------
 
-function resolveSorobanRetry(opts?: RetryOptions): Required<RetryOptions> {
-  return resolveRetry(opts);
-}
-
 async function rpcCall(
   method: string,
   params: unknown,
@@ -145,9 +136,15 @@ async function rpcCall(
 ): Promise<unknown> {
   const rpcUrl = opts.rpcUrl ?? DEFAULT_RPC;
   const f = opts.fetchImpl ?? fetch;
-  const retry = resolveSorobanRetry(opts.retry);
+  const retry = resolveRetry(opts.retry);
   const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method, params });
-  const res = await fetchWithRetryRpc(rpcUrl, body, f, retry);
+  const res = await fetchWithRetry(
+    rpcUrl,
+    { method: "POST", headers: { "content-type": "application/json" }, body },
+    f,
+    retry,
+    (m, s) => new SorobanError(m, s),
+  );
   const json = (await res.json()) as { result?: unknown; error?: { message?: string; code?: number } };
   if (json.error) {
     throw new SorobanError(redact(json.error.message ?? "rpc error"));
@@ -155,59 +152,6 @@ async function rpcCall(
   return json.result;
 }
 
-async function fetchWithRetryRpc(
-  url: string,
-  body: string,
-  f: typeof fetch,
-  retry: Required<RetryOptions>,
-): Promise<Response> {
-  let lastErr: unknown;
-  for (let attempt = 0; attempt <= retry.maxRetries; attempt++) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), retry.timeoutMs);
-    try {
-      const res = await f(url, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body,
-        signal: controller.signal,
-      });
-      if (res.ok) {
-        clearTimeout(timer);
-        return res;
-      }
-      if (attempt < retry.maxRetries && retry.retryOnStatus(res.status)) {
-        clearTimeout(timer);
-        await sleep(retry.baseDelayMs * Math.pow(2, attempt));
-        continue;
-      }
-      clearTimeout(timer);
-      throw new SorobanError(`HTTP ${res.status}`, res.status);
-    } catch (err) {
-      clearTimeout(timer);
-      if (err instanceof SorobanError) {
-        if (err.status !== undefined && !retry.retryOnStatus(err.status)) throw err;
-        if (attempt >= retry.maxRetries) throw err;
-        lastErr = err;
-        if (attempt < retry.maxRetries) {
-          await sleep(retry.baseDelayMs * Math.pow(2, attempt));
-          continue;
-        }
-        throw err;
-      }
-      const msg = err instanceof Error ? err.message : "unknown error";
-      lastErr = new SorobanError(redact(msg));
-      if (attempt < retry.maxRetries) {
-        await sleep(retry.baseDelayMs * Math.pow(2, attempt));
-        continue;
-      }
-      throw lastErr;
-    }
-  }
-  throw (lastErr instanceof Error ? lastErr : new SorobanError("request failed"));
-}
-
-// Build an XDR transaction envelope invoking a read-only contract method.
 function buildSimulationXdr(
   contractAddress: string,
   method: string,
@@ -244,12 +188,8 @@ async function readContractMethod(
   }
   const retval = result?.result?.retval;
   if (!retval) return null;
-  // retval is base64 XDR ScVal.
-  const scVal = (xdr as unknown as { ScVal: { fromXDR: (b: string, f: string) => unknown } }).ScVal.fromXDR(
-    retval,
-    "base64",
-  );
-  return scValToNative(scVal as never);
+  const scVal = xdr.ScVal.fromXDR(retval, "base64");
+  return scValToNative(scVal);
 }
 
 export async function fetchContractMetadata(
@@ -266,12 +206,14 @@ export async function fetchContractMetadata(
       return null;
     }
   };
-  const [name, symbol, decimals, metadataUri] = await Promise.all([
+  const [name, symbol, decimals, metadataUriRaw, uriRaw] = await Promise.all([
     read("name"),
     read("symbol"),
     read("decimals"),
-    read("metadata_uri").then((v) => (v === null ? read("uri") : v)),
+    read("metadata_uri"),
+    read("uri"),
   ]);
+  const metadataUri = metadataUriRaw ?? uriRaw;
   return toContractTokenMetadata(addr, { name, symbol, decimals, metadataUri });
 }
 
