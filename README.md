@@ -145,6 +145,8 @@ docs/           STELLAR.md (asset primer)
 Docs index: [`docs/STELLAR.md`](docs/STELLAR.md) (Stellar asset primer, D10 boundary,
 retry/rate-limit notes).
 
+Organization docs site: <https://stellar-wrappers.github.io/>.
+
 ## Rules the code follows
 
 - The browser never calls Horizon/Soroban RPC directly; all access is server-side.
