@@ -1,6 +1,7 @@
 # @stellar-wrappers/asset-identity
 
 [![CI](https://github.com/stellar-wrappers/asset-identity/actions/workflows/ci.yml/badge.svg)](https://github.com/stellar-wrappers/asset-identity/actions/workflows/ci.yml)
+[![Scorecard](https://github.com/stellar-wrappers/asset-identity/actions/workflows/scorecard.yml/badge.svg)](https://github.com/stellar-wrappers/asset-identity/actions/workflows/scorecard.yml)
 
 Stellar asset identity helpers: resolve a token to its Stellar `(code, issuer)` pair
 (classic assets) or `C...` contract address (Soroban SEP-41/SEP-57 tokens), fetch
@@ -160,4 +161,3 @@ public Horizon/Soroban RPC responses; verify with the issuer before transacting.
 ## License
 
 MIT
-EOF
