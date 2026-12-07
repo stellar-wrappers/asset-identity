@@ -1,0 +1,24 @@
+{
+  "name": "@stellar-wrappers/asset-identity",
+  "version": "0.1.0",
+  "description": "Stellar asset identity: resolve a token to its Stellar (code, issuer) pair, fetch Horizon metadata, trustlines and issuer flags.",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "eslint ."
+  },
+  "keywords": ["stellar", "rwa", "asset", "identity", "horizon"],
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.9.0",
+    "vitest": "^2.0.0"
+  },
+  "engines": { "node": ">=22" }
+}
