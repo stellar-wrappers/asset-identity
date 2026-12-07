@@ -30,7 +30,10 @@ export interface MappingResult {
 
 export interface HorizonAccount {
   id: string;
+  account_id?: string;
   home_domain?: string;
+  subentry_count?: number;
+  last_modified_time?: string;
   flags?: {
     auth_required?: boolean;
     auth_revocable?: boolean;

@@ -3,3 +3,8 @@ dist/
 *.log
 .env
 .env.local
+
+# Stellar / wasm
+target/
+*.wasm
+build/

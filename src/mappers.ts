@@ -13,8 +13,8 @@ export function toAssetMetadata(
     authRevocable: Boolean(flags.auth_revocable),
     authImmutable: Boolean(flags.auth_immutable),
     clawbackEnabled: Boolean(flags.clawback_enabled),
-    numAccounts: 0,
-    lastModified: null,
+    numAccounts: account.subentry_count ?? 0,
+    lastModified: account.last_modified_time ?? null,
   };
 }
 

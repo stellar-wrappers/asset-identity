@@ -5,7 +5,9 @@
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
@@ -13,12 +15,20 @@
     "test:watch": "vitest",
     "lint": "eslint ."
   },
-  "keywords": ["stellar", "rwa", "asset", "identity", "horizon"],
+  "keywords": [
+    "stellar",
+    "rwa",
+    "asset",
+    "identity",
+    "horizon"
+  ],
   "license": "MIT",
   "devDependencies": {
     "@types/node": "^22.0.0",
     "typescript": "^5.9.0",
     "vitest": "^2.0.0"
   },
-  "engines": { "node": ">=22" }
+  "engines": {
+    "node": ">=22"
+  }
 }

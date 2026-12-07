@@ -1,4 +1,6 @@
 import type { HorizonAccount } from "./types.js";
+import { parseAssetId } from "./mappers.js";
+import { toAssetMetadata } from "./mappers.js";
 
 const DEFAULT_HORIZON = "https://horizon.stellar.org";
 const TIMEOUT_MS = 10_000;
@@ -38,4 +40,15 @@ export async function fetchAccount(
   } finally {
     clearTimeout(timer);
   }
+}
+
+export async function fetchAssetIdentity(
+  code: string,
+  issuer: string,
+  opts: HorizonClientOptions = {},
+) {
+  const id = parseAssetId(code, issuer);
+  if (!id) throw new HorizonError("invalid asset id");
+  const account = await fetchAccount(issuer, opts);
+  return toAssetMetadata(id, account);
 }
